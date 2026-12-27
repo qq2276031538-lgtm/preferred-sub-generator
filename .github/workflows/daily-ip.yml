@@ -25,6 +25,8 @@ jobs:
           def get(url):
               req = urllib.request.Request(url, headers={'User-Agent': 'daily-ip'})
               return urllib.request.urlopen(req, timeout=60).read().decode('utf-8-sig')
+          def bad(ip):
+              return ip.startswith('172.64.')
           rows = {'HKG': [], 'SIN': []}
           text = get('https://raw.githubusercontent.com/GuardSkill/CFOpt/main/CTC_CD.csv')
           for r in csv.reader(io.StringIO(text)):
@@ -36,7 +38,7 @@ jobs:
                   speed = float(r[9]) if len(r) > 9 and r[9] else 0
               except ValueError:
                   continue
-              if dc in rows and loss == 0 and lat < 120 and re.fullmatch(r'[0-9.]+', ip):
+              if dc in rows and loss == 0 and lat < 120 and re.fullmatch(r'[0-9.]+', ip) and not bad(ip):
                   rows[dc].append((lat, -speed, ip, port or '443', dc))
           picked = []
           for dc, cap in (('HKG', 6), ('SIN', 9)):
@@ -47,65 +49,76 @@ jobs:
                   seen.add(item[2]); kept.append(item)
                   if len(kept) >= cap:
                       break
-              print(dc, 'candidates', len(rows[dc]), 'kept', len(kept))
+              print('CFOpt', dc, 'candidates', len(rows[dc]), 'kept', len(kept))
               picked += kept
           try:
               cf = get('https://raw.githubusercontent.com/love-ztm/cfip/main/best_ips.txt')
           except Exception as e:
               print('cfip fetch failed:', e); cf = ''
+          n = 0
           for line in cf.splitlines():
               m = re.match(r'([0-9.]+):(\d+)#([A-Za-z]+).*?(\d+(?:\.\d+)?)ms', line.strip())
               if not m:
                   continue
               ip, port, region, lat = m.group(1), m.group(2), m.group(3).upper(), float(m.group(4))
-              if region in ('HK', 'JP') and lat < 120:
-                  picked.append((lat, 0, ip, port, region))
+              if region in ('HK', 'JP') and lat < 120 and not bad(ip):
+                  picked.append((lat, 0, ip, port, region)); n += 1
+          print('cfip kept', n)
+          def add_source(name, url, pattern, label):
+              try:
+                  body = get(url)
+              except Exception as e:
+                  print(name, 'fetch failed:', e); return
+              n = 0
+              for line in body.splitlines():
+                  m = re.match(pattern, line.strip())
+                  if not m or bad(m.group(1)):
+                      continue
+                  picked.append((200, 0, m.group(1), m.group(2), label(m)))
+                  n += 1
+              print(name, 'kept', n)
+          add_source('WeTest', 'https://bestcf.tools12345.com/wetest/ipv4.txt',
+                     r'([0-9.]+):(\d+)#.*?\|\s*电信\s*\|\s*([A-Z]+)\s*\|',
+                     lambda m: 'WeTest-' + m.group(3))
+          add_source('CFYes', 'https://bestcf.tools12345.com/cfyes/ipv4.txt',
+                     r'([0-9.]+):(\d+)#.*?\|\s*电信\s*\|',
+                     lambda m: 'CFYes-电信')
+          add_source('Mia', 'https://bestcf.tools12345.com/xinyitang3/ipv4.txt',
+                     r'([0-9.]+):(\d+)#.*?\|\s*(HK|JP|KR|SG)\b',
+                     lambda m: 'Mia-' + m.group(3))
           try:
-              lan = get('https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top100.txt')
+              lan = get('https://raw.githubusercontent.com/Flik6/Lancelot/main/ip.txt')
           except Exception as e:
-              print('lancelot fetch failed:', e); lan = ''
+              print('Lancelot fetch failed:', e); lan = ''
           n = 0
           for line in lan.splitlines():
-              m = re.match(r'([0-9.]+):(\d+)#SG\b', line.strip())
-              if m:
+              m = re.match(r'([0-9.]+):(\d+)#SG', line.strip())
+              if m and not bad(m.group(1)):
                   picked.append((200, 0, m.group(1), m.group(2), 'SG')); n += 1
-          print('lancelot SG kept', n)
-          try:
-              uo = get('https://bestcf.tools12345.com/uouin/all.txt')
-          except Exception as e:
-              print('uouin fetch failed:', e); uo = ''
-          n = 0
-          for line in uo.splitlines():
-              m = re.match(r'([0-9.]+):(\d+)#.*?\|\s*(电信|多线)\s*\|.*?([0-9]+(?:\.[0-9]+)?)\s*ms', line.strip())
-              if m and float(m.group(4)) < 120:
-                  picked.append((float(m.group(4)), 0, m.group(1), m.group(2), m.group(3))); n += 1
-          print('uouin CT/multi kept', n)
-          seen = set(); out = []
-          for lat, _s, ip, port, dc in sorted(picked):
-              if ip in seen:
+          print('Lancelot SG kept', n)
+          picked.sort()
+          seen = set(); lines = []
+          for lat, _, ip, port, dc in picked:
+              if ip in seen or bad(ip):
                   continue
               seen.add(ip)
-              label = dc if dc == 'SG' else f"{dc}-{lat:g}ms"
-              out.append(f"{ip}:{port}#{label}")
-          print('\n'.join(out))
-          print('total', len(out))
-          if len(out) < 8:
-              sys.exit('too few IPs, refusing to overwrite')
-          with open('public/ip.txt', 'w') as f:
-              f.write('\n'.join(out) + '\n')
+              label = dc if lat >= 200 else f'{dc}-{lat:g}ms'
+              lines.append(f'{ip}:{port}#{label}')
+          if len(lines) < 10:
+              sys.exit(f'too few IPs: {len(lines)}')
+          open('public/ip.txt', 'w').write('\n'.join(lines) + '\n')
+          print('total', len(lines))
+          print('\n'.join(lines))
           PY
       - name: Commit if changed
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add public/ip.txt
-          if git diff --cached --quiet; then
-            echo 'ip.txt unchanged'
-          else
-            git commit -m 'chore: update daily ip.txt (HKG/SIN + cfip + Lancelot SG + Uouin)'
-            git push
-          fi
-      - name: Trigger Pages deploy
+          if git diff --cached --quiet; then echo 'no change'; exit 0; fi
+          git commit -m 'chore: update daily IP list (CFOpt HKG/SIN + cfip + WeTest/CFYes/Mia + Lancelot SG, drop 172.64)'
+          git push
+      - name: Deploy Pages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy-pages.yml --ref main || true
+        run: gh workflow run deploy-pages.yml --ref main
