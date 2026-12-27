@@ -60,12 +60,33 @@ jobs:
               ip, port, region, lat = m.group(1), m.group(2), m.group(3).upper(), float(m.group(4))
               if region in ('HK', 'JP') and lat < 120:
                   picked.append((lat, 0, ip, port, region))
+          try:
+              lan = get('https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top100.txt')
+          except Exception as e:
+              print('lancelot fetch failed:', e); lan = ''
+          n = 0
+          for line in lan.splitlines():
+              m = re.match(r'([0-9.]+):(\d+)#SG\b', line.strip())
+              if m:
+                  picked.append((200, 0, m.group(1), m.group(2), 'SG')); n += 1
+          print('lancelot SG kept', n)
+          try:
+              uo = get('https://bestcf.tools12345.com/uouin/all.txt')
+          except Exception as e:
+              print('uouin fetch failed:', e); uo = ''
+          n = 0
+          for line in uo.splitlines():
+              m = re.match(r'([0-9.]+):(\d+)#.*?\|\s*(电信|多线)\s*\|.*?([0-9]+(?:\.[0-9]+)?)\s*ms', line.strip())
+              if m and float(m.group(4)) < 120:
+                  picked.append((float(m.group(4)), 0, m.group(1), m.group(2), m.group(3))); n += 1
+          print('uouin CT/multi kept', n)
           seen = set(); out = []
           for lat, _s, ip, port, dc in sorted(picked):
               if ip in seen:
                   continue
               seen.add(ip)
-              out.append(f"{ip}:{port}#{dc}-{lat:g}ms")
+              label = dc if dc == 'SG' else f"{dc}-{lat:g}ms"
+              out.append(f"{ip}:{port}#{label}")
           print('\n'.join(out))
           print('total', len(out))
           if len(out) < 8:
@@ -81,7 +102,7 @@ jobs:
           if git diff --cached --quiet; then
             echo 'ip.txt unchanged'
           else
-            git commit -m 'chore: update daily ip.txt (HKG/SIN + cfip HK/JP)'
+            git commit -m 'chore: update daily ip.txt (HKG/SIN + cfip + Lancelot SG + Uouin)'
             git push
           fi
       - name: Trigger Pages deploy
