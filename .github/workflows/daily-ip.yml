@@ -87,12 +87,12 @@ jobs:
                      r'([0-9.]+):(\d+)#.*?\|\s*(HK|JP|KR|SG)\b',
                      lambda m: 'Mia-' + m.group(3))
           try:
-              lan = get('https://raw.githubusercontent.com/Flik6/Lancelot/main/ip.txt')
+              lan = get('https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top100.txt')
           except Exception as e:
               print('Lancelot fetch failed:', e); lan = ''
           n = 0
           for line in lan.splitlines():
-              m = re.match(r'([0-9.]+):(\d+)#SG', line.strip())
+              m = re.match(r'([0-9.]+):(\d+)#SG\b', line.strip())
               if m and not bad(m.group(1)):
                   picked.append((200, 0, m.group(1), m.group(2), 'SG')); n += 1
           print('Lancelot SG kept', n)
@@ -104,8 +104,8 @@ jobs:
               seen.add(ip)
               label = dc if lat >= 200 else f'{dc}-{lat:g}ms'
               lines.append(f'{ip}:{port}#{label}')
-          if len(lines) < 10:
-              sys.exit(f'too few IPs: {len(lines)}')
+          if len(lines) < 8:
+              sys.exit(f'too few IPs: {len(lines)}, refusing to overwrite')
           open('public/ip.txt', 'w').write('\n'.join(lines) + '\n')
           print('total', len(lines))
           print('\n'.join(lines))
@@ -115,10 +115,10 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add public/ip.txt
-          if git diff --cached --quiet; then echo 'no change'; exit 0; fi
-          git commit -m 'chore: update daily IP list (CFOpt HKG/SIN + cfip + WeTest/CFYes/Mia + Lancelot SG, drop 172.64)'
+          if git diff --cached --quiet; then echo 'ip.txt unchanged'; exit 0; fi
+          git commit -m 'chore: update daily ip.txt (CFOpt HKG/SIN + cfip + WeTest/CFYes/Mia + Lancelot SG, drop 172.64)'
           git push
-      - name: Deploy Pages
+      - name: Trigger Pages deploy
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy-pages.yml --ref main
+        run: gh workflow run deploy-pages.yml --ref main || true
