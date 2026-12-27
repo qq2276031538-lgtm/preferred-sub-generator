@@ -71,7 +71,7 @@ jobs:
                   print(name, 'fetch failed:', e); return
               n = 0
               for line in body.splitlines():
-                  m = re.match(pattern, line.strip())
+                  m = re.match(pattern, line.replace('\u200b', '').replace('\ufeff', '').strip())
                   if not m or bad(m.group(1)):
                       continue
                   picked.append((200, 0, m.group(1), m.group(2), label(m)))
