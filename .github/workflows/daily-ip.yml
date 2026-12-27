@@ -39,13 +39,13 @@ jobs:
               if dc in rows and loss == 0 and lat < 120 and re.fullmatch(r'[0-9.]+', ip):
                   rows[dc].append((lat, -speed, ip, port or '443', dc))
           picked = []
-          for dc in ('HKG', 'SIN'):
+          for dc, cap in (('HKG', 6), ('SIN', 9)):
               seen = set(); kept = []
               for item in sorted(rows[dc]):
                   if item[2] in seen:
                       continue
                   seen.add(item[2]); kept.append(item)
-                  if len(kept) >= 6:
+                  if len(kept) >= cap:
                       break
               print(dc, 'candidates', len(rows[dc]), 'kept', len(kept))
               picked += kept
