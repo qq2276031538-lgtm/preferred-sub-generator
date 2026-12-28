@@ -123,35 +123,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy-pages.yml --ref main || true
 
-      - name: Add 2087/2053 port variants for top HK/SIN entries
-        run: |
-          python3 - <<'PY'
-          import re
-          lines = [l.strip() for l in open('public/ip.txt', encoding='utf-8') if l.strip()]
-          def parse(l):
-              m = re.match(r'^(.+):(\d+)#(.+)$', l)
-              return m.groups() if m else None
-          def top(prefixes, n):
-              out = []
-              for l in lines:
-                  p = parse(l)
-                  if p and p[2].startswith(prefixes) and 'ms' in p[2]:
-                      out.append(p[0])
-                  if len(out) >= n:
-                      break
-              return out
-          variants = []
-          for tag, ips in (('HK', top(('HK', 'HKG'), 3)), ('SIN', top(('SIN',), 4))):
-              for i, ip in enumerate(ips, 1):
-                  for port in (2087, 2053):
-                      if not any(l.startswith(f'{ip}:{port}#') for l in lines + variants):
-                          variants.append(f'{ip}:{port}#{tag}{i}-{port}')
-          pos = min(3, len(lines))
-          lines[pos:pos] = variants
-          open('public/ip.txt', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
-          print(f'added {len(variants)} port variants, total {len(lines)}')
-          PY
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/ip.txt
-          git diff --cached --quiet || (git commit -m 'Add 2087/2053 port variants for top HK/SIN entries' && git push)
